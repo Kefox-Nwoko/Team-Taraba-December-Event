@@ -1,0 +1,584 @@
+{
+  "entities": {
+    "AdminConfig": {
+      "title": "AdminConfig",
+      "description": "Write-protected organizer verification config storing the SHA-256 key hash for passcode-verified admin batch writes (reads strictly denied).",
+      "type": "object",
+      "properties": {
+        "keyHash": {
+          "type": "string",
+          "description": "SHA-256 hex hash of the derived admin write key.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "lastVerifiedAtMs": {
+          "type": "number",
+          "description": "Epoch timestamp of the last verified passcode check."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated creation timestamp matching request.time."
+        }
+      },
+      "required": ["keyHash", "lastVerifiedAtMs", "createdAt"]
+    },
+    "AdminActionStamp": {
+      "title": "AdminActionStamp",
+      "description": "Write-only atomic authorization stamp included in admin Firestore batches/transactions (reads strictly denied).",
+      "type": "object",
+      "properties": {
+        "keyHash": {
+          "type": "string",
+          "description": "SHA-256 hex hash matching /adminConfig/organizer.keyHash.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated timestamp matching request.time."
+        }
+      },
+      "required": ["keyHash", "updatedAt"]
+    },
+    "AdminStatus": {
+      "title": "AdminStatus",
+      "description": "Non-PII boolean status indicator showing whether an organizer passcode has been configured.",
+      "type": "object",
+      "properties": {
+        "configured": {
+          "type": "boolean",
+          "description": "True once the organizer passcode has been initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated timestamp matching request.time."
+        }
+      },
+      "required": ["configured", "updatedAt"]
+    },
+    "Contribution": {
+      "title": "Contribution",
+      "description": "Public potluck dish or cash pledge entry for the Team Taraba River Thanksgiving (Potluck) Hangout (zero PII stored on this document).",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "description": "Client session identifier of the contributor who created the record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Display name of the contributor shown on the hangout roster.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "school": {
+          "type": "string",
+          "description": "Federal Unity College attended by the contributor.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "graduationClass": {
+          "type": "string",
+          "description": "Four-digit graduation class year (1960–2026).",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^(19[6-9][0-9]|20[0-2][0-9])$"
+        },
+        "contributionType": {
+          "type": "string",
+          "description": "Whether the guest is bringing food or contributing cash for drinks and service.",
+          "enum": ["Bringing food", "Cash for drinks & service"]
+        },
+        "dishes": {
+          "type": "array",
+          "description": "Allowlisted dish names claimed by a food contributor (empty array for cash contributions)."
+        },
+        "servingQuantity": {
+          "type": "string",
+          "description": "Estimated portion size or guest count served (empty string for cash contributions).",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "cashAmount": {
+          "type": "number",
+          "description": "Cash pledge amount in Nigerian Naira (0 for food, >= 5000 for cash contributions)."
+        },
+        "paymentStatus": {
+          "type": "string",
+          "description": "Payment state for cash pledges, or empty string for food contributions.",
+          "enum": ["paid", "pending", ""]
+        },
+        "paymentMode": {
+          "type": "string",
+          "description": "Payment channel used or planned for cash contributions, or empty string for food contributions.",
+          "enum": ["Bank Transfer", "Cash", "POS / Card", "Other", ""]
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional dietary, timing, or coordination note.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Public roster visibility marker ('public', 'removed', or 'blocked').",
+          "enum": ["public", "removed", "blocked"]
+        },
+        "createdAtMs": {
+          "type": "number",
+          "description": "Client-readable epoch timestamp used for chronological roster sorting."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated creation timestamp matching request.time."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated last update timestamp matching request.time."
+        }
+      },
+      "required": [
+        "authorUid",
+        "fullName",
+        "school",
+        "graduationClass",
+        "contributionType",
+        "dishes",
+        "servingQuantity",
+        "cashAmount",
+        "paymentStatus",
+        "paymentMode",
+        "notes",
+        "visibility",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContributionContact": {
+      "title": "ContributionContact",
+      "description": "Isolated private contact subdocument holding the contributor's WhatsApp phone number and SHA-256 phone hash for blocklist enforcement and organizer confirmation.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "description": "Client session identifier matching the parent Contribution document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "phoneHash": {
+          "type": "string",
+          "description": "Lowercase 64-character SHA-256 hex digest of normalized E.164 WhatsApp phone number.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "description": "WhatsApp contact number for organizer phone verification and coordination.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated creation timestamp matching request.time."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated update timestamp matching request.time."
+        }
+      },
+      "required": ["authorUid", "phoneHash", "whatsappNumber", "createdAt", "updatedAt"]
+    },
+    "MenuCapsState": {
+      "title": "MenuCapsState",
+      "description": "Shared atomic menu cap tracker document enforcing distinct Rice (max 3) and Soup (max 6) variety limits across concurrent submissions.",
+      "type": "object",
+      "properties": {
+        "riceVarieties": {
+          "type": "array",
+          "description": "Distinct claimed Rice varieties (maximum 3)."
+        },
+        "soupVarieties": {
+          "type": "array",
+          "description": "Distinct claimed Soup varieties (maximum 6)."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Explicit public visibility marker for cap meter reads.",
+          "enum": ["public"]
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether initial sample potluck entries have been seeded."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated last update timestamp matching request.time."
+        }
+      },
+      "required": ["riceVarieties", "soupVarieties", "visibility", "seeded", "updatedAt"]
+    },
+    "Rsvp": {
+      "title": "Rsvp",
+      "description": "Public attendance confirmation (Coming or Not Coming) for the Team Taraba River Thanksgiving (Potluck) Hangout (zero PII stored).",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "description": "Client session identifier of the team member who submitted the RSVP.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Display name of the team member shown on the RSVP list.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "school": {
+          "type": "string",
+          "description": "Federal Unity College attended by the team member.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "graduationClass": {
+          "type": "string",
+          "description": "Four-digit graduation class year (1960–2026).",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^(19[6-9][0-9]|20[0-2][0-9])$"
+        },
+        "attendingStatus": {
+          "type": "string",
+          "description": "Whether the team member is coming to the hangout or not.",
+          "enum": ["coming", "not_coming"]
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional arrival time or attendance note.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Public visibility marker ('public', 'removed', or 'blocked').",
+          "enum": ["public", "removed", "blocked"]
+        },
+        "createdAtMs": {
+          "type": "number",
+          "description": "Client-readable epoch timestamp used for chronological sorting."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated creation timestamp matching request.time."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated last update timestamp matching request.time."
+        }
+      },
+      "required": [
+        "authorUid",
+        "fullName",
+        "school",
+        "graduationClass",
+        "attendingStatus",
+        "notes",
+        "visibility",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RsvpContact": {
+      "title": "RsvpContact",
+      "description": "Isolated private contact subdocument holding the RSVP guest's WhatsApp phone number and SHA-256 phone hash.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "description": "Client session identifier matching the parent Rsvp document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "phoneHash": {
+          "type": "string",
+          "description": "Lowercase 64-character SHA-256 hex digest of normalized E.164 WhatsApp phone number.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "description": "WhatsApp contact number for organizer phone verification and coordination.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated creation timestamp matching request.time."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated update timestamp matching request.time."
+        }
+      },
+      "required": ["authorUid", "phoneHash", "whatsappNumber", "createdAt", "updatedAt"]
+    },
+    "MemberRecord": {
+      "title": "MemberRecord",
+      "description": "Admin-managed optional Team Taraba WhatsApp reference member entry keyed by phone SHA-256 hash.",
+      "type": "object",
+      "properties": {
+        "phoneHash": {
+          "type": "string",
+          "description": "Lowercase 64-character SHA-256 hex digest of normalized E.164 WhatsApp phone number.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Normalized E.164 WhatsApp phone number.",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional member display name.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this reference member entry is active."
+        },
+        "source": {
+          "type": "string",
+          "description": "How the member entry was added.",
+          "enum": ["extracted", "manual"]
+        },
+        "addedByUid": {
+          "type": "string",
+          "description": "Admin label or ID of who added this member.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAtMs": {
+          "type": "number",
+          "description": "Epoch timestamp for UI sorting."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated creation timestamp matching request.time."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated update timestamp matching request.time."
+        }
+      },
+      "required": [
+        "phoneHash",
+        "phoneNumber",
+        "displayName",
+        "active",
+        "source",
+        "addedByUid",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemberRegistryEntry": {
+      "title": "MemberRegistryEntry",
+      "description": "Zero-PII lookup document keyed by phone SHA-256 hash storing optional reference display names.",
+      "type": "object",
+      "properties": {
+        "phoneHash": {
+          "type": "string",
+          "description": "Lowercase 64-character SHA-256 hex digest of normalized E.164 WhatsApp phone number.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional display name.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this reference entry is active."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated update timestamp matching request.time."
+        }
+      },
+      "required": ["phoneHash", "displayName", "active", "updatedAt"]
+    },
+    "BlockedNumberRecord": {
+      "title": "BlockedNumberRecord",
+      "description": "Admin-managed blocklist record containing normalized WhatsApp phone number, optional guest name, and reason.",
+      "type": "object",
+      "properties": {
+        "phoneHash": {
+          "type": "string",
+          "description": "Lowercase 64-character SHA-256 hex digest of normalized E.164 WhatsApp phone number.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Normalized E.164 WhatsApp phone number blocked by admin.",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional name associated with the blocked number.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "reason": {
+          "type": "string",
+          "description": "Optional reason for blocking.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "blockedByUid": {
+          "type": "string",
+          "description": "Admin identifier who blocked this number.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAtMs": {
+          "type": "number",
+          "description": "Epoch timestamp for UI sorting."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated creation timestamp matching request.time."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated update timestamp matching request.time."
+        }
+      },
+      "required": [
+        "phoneHash",
+        "phoneNumber",
+        "displayName",
+        "reason",
+        "blockedByUid",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BlockedRegistryEntry": {
+      "title": "BlockedRegistryEntry",
+      "description": "Zero-PII hash lookup document used to enforce phone-number blocking during form checks and submissions (listing disabled).",
+      "type": "object",
+      "properties": {
+        "phoneHash": {
+          "type": "string",
+          "description": "Lowercase 64-character SHA-256 hex digest of normalized E.164 WhatsApp phone number.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "Whether this phone hash is blocked from registering or submitting."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated update timestamp matching request.time."
+        }
+      },
+      "required": ["phoneHash", "blocked", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/adminConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AdminConfig" },
+      "description": "Write-protected organizer key configuration (client reads denied)."
+    },
+    "/adminActions/{actionId}": {
+      "schema": { "$ref": "#/entities/AdminActionStamp" },
+      "description": "Write-only atomic authorization stamp verified in admin Firestore batches."
+    },
+    "/adminStatus/{statusId}": {
+      "schema": { "$ref": "#/entities/AdminStatus" },
+      "description": "Non-PII indicator showing whether an organizer passcode has been initialized."
+    },
+    "/contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/Contribution" },
+      "description": "Public potluck dish and cash contribution entries (no PII)."
+    },
+    "/contributions/{contributionId}/private/{contactDocId}": {
+      "schema": { "$ref": "#/entities/ContributionContact" },
+      "description": "Private subcollection storing contributor WhatsApp contact numbers and phone hashes."
+    },
+    "/potluckMeta/{metaId}": {
+      "schema": { "$ref": "#/entities/MenuCapsState" },
+      "description": "Atomic variety cap state document (menuCaps) synchronizing Rice and Soup variety caps."
+    },
+    "/rsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/Rsvp" },
+      "description": "Public attendance RSVP entries (Coming / Not Coming) open for all team members to track and plan (no PII)."
+    },
+    "/rsvps/{rsvpId}/private/{contactDocId}": {
+      "schema": { "$ref": "#/entities/RsvpContact" },
+      "description": "Private subcollection storing RSVP guest WhatsApp contact numbers and phone hashes."
+    },
+    "/members/{phoneHash}": {
+      "schema": { "$ref": "#/entities/MemberRecord" },
+      "description": "Admin-managed optional WhatsApp reference member directory."
+    },
+    "/memberRegistry/{phoneHash}": {
+      "schema": { "$ref": "#/entities/MemberRegistryEntry" },
+      "description": "Zero-PII hash lookup registry storing optional reference member display names (listing disabled)."
+    },
+    "/blockedNumbers/{phoneHash}": {
+      "schema": { "$ref": "#/entities/BlockedNumberRecord" },
+      "description": "Admin-managed blocklist of unverified or blocked WhatsApp phone numbers."
+    },
+    "/blockedRegistry/{phoneHash}": {
+      "schema": { "$ref": "#/entities/BlockedRegistryEntry" },
+      "description": "Zero-PII hash lookup registry enforcing phone-number blocks on form checks and writes (listing disabled)."
+    }
+  }
+}

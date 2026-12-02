@@ -1,0 +1,52 @@
+[
+  {
+    "id": "seed-tunde-001",
+    "fullName": "Tunde Adeyemi",
+    "whatsappNumber": "+234 803 412 8890",
+    "contributionType": "Bringing food",
+    "dishes": [
+      "Jollof rice",
+      "Moi moi"
+    ],
+    "servingQuantity": "Serves 15 guests",
+    "notes": "Medium spice, arriving by 12:30 PM",
+    "createdAtMs": 1764244800000
+  },
+  {
+    "id": "seed-ngozi-002",
+    "fullName": "Ngozi Eze",
+    "whatsappNumber": "+234 809 774 1204",
+    "contributionType": "Bringing food",
+    "dishes": [
+      "Egusi",
+      "Pounded yam"
+    ],
+    "servingQuantity": "Serves 12 guests",
+    "notes": "Prepared with assorted beef and stockfish",
+    "createdAtMs": 1764248400000
+  },
+  {
+    "id": "seed-musa-003",
+    "fullName": "Musa Danjuma",
+    "whatsappNumber": "",
+    "contributionType": "Bringing food",
+    "dishes": [
+      "Oha (Ụha)"
+    ],
+    "servingQuantity": "Serves 10 guests",
+    "notes": "Traditional preparation, mild heat",
+    "createdAtMs": 1764252000000
+  },
+  {
+    "id": "seed-zainab-004",
+    "fullName": "Zainab Ibrahim",
+    "whatsappNumber": "+234 812 553 0911",
+    "contributionType": "Cash for drinks & service",
+    "dishes": [],
+    "servingQuantity": "",
+    "notes": "Covering chilled water, soft drinks, and ice coolers",
+    "createdAtMs": 1764255600000,
+    "paymentStatus": "paid",
+    "paymentMode": "Bank Transfer"
+  }
+]

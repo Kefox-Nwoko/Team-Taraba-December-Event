@@ -1,0 +1,661 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global Safety Net (Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPhoneHash(h) {
+      return h is string && h.size() == 64 && h.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidSchool(s) {
+      return s is string && s.size() >= 1 && s.size() <= 120;
+    }
+
+    function isValidGraduationClass(y) {
+      return y is string && y.size() == 4 && y.matches('^(19[6-9][0-9]|20[0-2][0-9])$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidAdminKey(k) {
+      return isValidPhoneHash(k)
+        && exists(/databases/$(database)/documents/adminConfig/organizer)
+        && get(/databases/$(database)/documents/adminConfig/organizer).data.keyHash == k;
+    }
+
+    function isAdminBatchVerified() {
+      return existsAfter(/databases/$(database)/documents/adminActions/latest)
+        && getAfter(/databases/$(database)/documents/adminActions/latest).data.updatedAt == request.time
+        && isValidAdminKey(getAfter(/databases/$(database)/documents/adminActions/latest).data.keyHash);
+    }
+
+    function isBlockedMemberHash(h) {
+      return isValidPhoneHash(h)
+        && exists(/databases/$(database)/documents/blockedRegistry/$(h))
+        && get(/databases/$(database)/documents/blockedRegistry/$(h)).data.blocked == true;
+    }
+
+    function isAllowedDishList(dishes) {
+      return dishes is list
+        && dishes.size() >= 1
+        && dishes.size() <= 30
+        && dishes[0] is string
+        && dishes.hasOnly([
+          'White rice & stew',
+          'Jollof rice',
+          'Fried rice',
+          'Coconut rice',
+          'Egusi',
+          'Oha (Ụha)',
+          'Bitterleaf',
+          'White soup',
+          'Native soup',
+          'Groundnut soup',
+          'Owo / Banga',
+          'Fisherman soup',
+          'Okro',
+          'Ogbono',
+          'Atama',
+          'Ukazi/Afang soup',
+          'Fufu',
+          'Garri (Eba)',
+          'Semovita',
+          'Pounded yam',
+          'Starch',
+          'Rice and beans',
+          'Beans jollof',
+          'Beans & stew',
+          'Moi moi',
+          'Akara',
+          'Yam pottage',
+          'Yam & stew',
+          'Fish peppersoup',
+          'Beef peppersoup',
+          'Goat meat peppersoup',
+          'Bushmeat peppersoup',
+          'Burgers',
+          'Meat pie',
+          'Chin-chin',
+          'Chips',
+          'Groundnuts',
+          'Cake',
+          'Shawarma',
+          'Ice cream',
+          'Fish pie',
+          'Cashew nuts'
+        ]);
+    }
+
+    function isValidAdminConfig(data) {
+      return data.keys().hasAll(['keyHash', 'lastVerifiedAtMs', 'createdAt'])
+        && data.keys().hasOnly(['keyHash', 'lastVerifiedAtMs', 'createdAt'])
+        && isValidPhoneHash(data.keyHash)
+        && data.lastVerifiedAtMs is number && data.lastVerifiedAtMs > 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidContribution(data) {
+      return data.keys().hasAll([
+          'authorUid',
+          'fullName',
+          'school',
+          'graduationClass',
+          'contributionType',
+          'dishes',
+          'servingQuantity',
+          'cashAmount',
+          'paymentStatus',
+          'paymentMode',
+          'notes',
+          'visibility',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorUid',
+          'fullName',
+          'school',
+          'graduationClass',
+          'contributionType',
+          'dishes',
+          'servingQuantity',
+          'cashAmount',
+          'paymentStatus',
+          'paymentMode',
+          'notes',
+          'visibility',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.authorUid)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && isValidSchool(data.school)
+        && isValidGraduationClass(data.graduationClass)
+        && data.notes is string && data.notes.size() <= 500
+        && data.visibility in ['public', 'removed', 'blocked']
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (
+          (
+            data.contributionType == 'Bringing food'
+            && isAllowedDishList(data.dishes)
+            && data.servingQuantity is string
+            && data.servingQuantity.size() >= 1
+            && data.servingQuantity.size() <= 120
+            && data.cashAmount == 0
+            && data.paymentStatus == ''
+            && data.paymentMode == ''
+          ) || (
+            data.contributionType == 'Cash for drinks & service'
+            && data.dishes is list
+            && data.dishes.size() == 0
+            && data.servingQuantity is string
+            && data.servingQuantity.size() == 0
+            && data.cashAmount is number
+            && data.cashAmount >= 5000
+            && data.cashAmount <= 10000000
+            && data.paymentStatus in ['paid', 'pending']
+            && data.paymentMode in ['Bank Transfer', 'Cash', 'POS / Card', 'Other']
+          )
+        );
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll(['authorUid', 'phoneHash', 'whatsappNumber', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['authorUid', 'phoneHash', 'whatsappNumber', 'createdAt', 'updatedAt'])
+        && isValidId(data.authorUid)
+        && isValidPhoneHash(data.phoneHash)
+        && data.whatsappNumber is string
+        && data.whatsappNumber.size() >= 1
+        && data.whatsappNumber.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMenuCaps(data) {
+      return data.keys().hasAll(['riceVarieties', 'soupVarieties', 'visibility', 'seeded', 'updatedAt'])
+        && data.keys().hasOnly(['riceVarieties', 'soupVarieties', 'visibility', 'seeded', 'updatedAt'])
+        && data.riceVarieties is list
+        && data.riceVarieties.size() <= 3
+        && (data.riceVarieties.size() == 0 || data.riceVarieties[0] is string)
+        && data.riceVarieties.hasOnly(['White rice & stew', 'Jollof rice', 'Fried rice', 'Coconut rice', 'Rice and beans'])
+        && data.soupVarieties is list
+        && data.soupVarieties.size() <= 6
+        && (data.soupVarieties.size() == 0 || data.soupVarieties[0] is string)
+        && data.soupVarieties.hasOnly([
+          'Egusi',
+          'Oha (Ụha)',
+          'Bitterleaf',
+          'White soup',
+          'Native soup',
+          'Groundnut soup',
+          'Owo / Banga',
+          'Fisherman soup',
+          'Okro',
+          'Ogbono',
+          'Atama',
+          'Ukazi/Afang soup'
+        ])
+        && data.visibility == 'public'
+        && data.seeded is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRsvp(data) {
+      return data.keys().hasAll([
+          'authorUid',
+          'fullName',
+          'school',
+          'graduationClass',
+          'attendingStatus',
+          'notes',
+          'visibility',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorUid',
+          'fullName',
+          'school',
+          'graduationClass',
+          'attendingStatus',
+          'notes',
+          'visibility',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.authorUid)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && isValidSchool(data.school)
+        && isValidGraduationClass(data.graduationClass)
+        && data.attendingStatus in ['coming', 'not_coming']
+        && data.notes is string && data.notes.size() <= 300
+        && data.visibility in ['public', 'removed', 'blocked']
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll([
+          'phoneHash',
+          'phoneNumber',
+          'displayName',
+          'active',
+          'source',
+          'addedByUid',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'phoneHash',
+          'phoneNumber',
+          'displayName',
+          'active',
+          'source',
+          'addedByUid',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidPhoneHash(data.phoneHash)
+        && data.phoneNumber is string && data.phoneNumber.size() >= 8 && data.phoneNumber.size() <= 20
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.active is bool
+        && data.source in ['extracted', 'manual']
+        && isValidId(data.addedByUid)
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemberRegistry(data) {
+      return data.keys().hasAll(['phoneHash', 'displayName', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['phoneHash', 'displayName', 'active', 'updatedAt'])
+        && isValidPhoneHash(data.phoneHash)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlockedNumber(data) {
+      return data.keys().hasAll([
+          'phoneHash',
+          'phoneNumber',
+          'displayName',
+          'reason',
+          'blockedByUid',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'phoneHash',
+          'phoneNumber',
+          'displayName',
+          'reason',
+          'blockedByUid',
+          'createdAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidPhoneHash(data.phoneHash)
+        && data.phoneNumber is string && data.phoneNumber.size() >= 8 && data.phoneNumber.size() <= 20
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.reason is string && data.reason.size() <= 300
+        && isValidId(data.blockedByUid)
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlockedRegistry(data) {
+      return data.keys().hasAll(['phoneHash', 'blocked', 'updatedAt'])
+        && data.keys().hasOnly(['phoneHash', 'blocked', 'updatedAt'])
+        && isValidPhoneHash(data.phoneHash)
+        && data.blocked is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /adminConfig/{configId} (Write-protected Organizer Hash) ---
+    match /adminConfig/{configId} {
+      allow get, list, delete: if false;
+
+      allow create: if configId == 'organizer'
+        && !exists(/databases/$(database)/documents/adminConfig/organizer)
+        && isValidAdminConfig(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if configId == 'organizer'
+        && isValidPhoneHash(incoming().keyHash)
+        && incoming().keyHash == existing().keyHash
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastVerifiedAtMs', 'keyHash'])
+        && incoming().lastVerifiedAtMs is number
+        && incoming().lastVerifiedAtMs > 0;
+    }
+
+    // --- Collection: /adminActions/{actionId} (Atomic Admin Write Stamp) ---
+    match /adminActions/{actionId} {
+      allow get, list, delete: if false;
+
+      allow create, update: if actionId == 'latest'
+        && incoming().keys().hasAll(['keyHash', 'updatedAt'])
+        && incoming().keys().hasOnly(['keyHash', 'updatedAt'])
+        && isValidAdminKey(incoming().keyHash)
+        && incoming().updatedAt == request.time;
+    }
+
+    // --- Collection: /adminStatus/{statusId} (Non-PII Configured Flag) ---
+    match /adminStatus/{statusId} {
+      allow get: if statusId == 'organizer';
+      allow list, update, delete: if false;
+
+      allow create: if statusId == 'organizer'
+        && incoming().keys().hasAll(['configured', 'updatedAt'])
+        && incoming().keys().hasOnly(['configured', 'updatedAt'])
+        && incoming().configured == true
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/adminConfig/organizer);
+    }
+
+    // --- Collection: /contributions/{contributionId} (Public non-PII roster) ---
+    match /contributions/{contributionId} {
+      allow get: if isValidId(contributionId) && resource.data.visibility == 'public';
+      allow list: if resource.data.visibility == 'public';
+
+      allow create: if isValidId(contributionId)
+        && isValidContribution(incoming())
+        && incoming().visibility == 'public'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/potluckMeta/menuCaps)
+        && getAfter(/databases/$(database)/documents/potluckMeta/menuCaps).data.updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/contributions/$(contributionId)/private/contact)
+        && isValidPhoneHash(getAfter(/databases/$(database)/documents/contributions/$(contributionId)/private/contact).data.phoneHash)
+        && !isBlockedMemberHash(getAfter(/databases/$(database)/documents/contributions/$(contributionId)/private/contact).data.phoneHash);
+
+      allow update: if isValidId(contributionId)
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdminBatchVerified()
+            && existing().contributionType == 'Cash for drinks & service'
+            && incoming().visibility == existing().visibility
+            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'paymentMode', 'updatedAt'])
+            && incoming().paymentStatus in ['paid', 'pending']
+            && incoming().paymentMode in ['Bank Transfer', 'Cash', 'POS / Card', 'Other']
+          ) || (
+            isAdminBatchVerified()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['visibility', 'updatedAt'])
+            && incoming().visibility in ['public', 'blocked']
+          ) || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['visibility', 'updatedAt'])
+            && incoming().visibility == 'removed'
+            && existsAfter(/databases/$(database)/documents/potluckMeta/menuCaps)
+            && getAfter(/databases/$(database)/documents/potluckMeta/menuCaps).data.updatedAt == request.time
+          ) || (
+            isValidContribution(incoming())
+            && incoming().visibility == existing().visibility
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName',
+              'school',
+              'graduationClass',
+              'contributionType',
+              'dishes',
+              'servingQuantity',
+              'cashAmount',
+              'paymentStatus',
+              'paymentMode',
+              'notes',
+              'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/potluckMeta/menuCaps)
+            && getAfter(/databases/$(database)/documents/potluckMeta/menuCaps).data.updatedAt == request.time
+            && (
+              !existsAfter(/databases/$(database)/documents/contributions/$(contributionId)/private/contact)
+              || !isBlockedMemberHash(getAfter(/databases/$(database)/documents/contributions/$(contributionId)/private/contact).data.phoneHash)
+            )
+          )
+        );
+
+      allow delete: if isAdminBatchVerified()
+        && isValidId(contributionId)
+        && existsAfter(/databases/$(database)/documents/potluckMeta/menuCaps)
+        && getAfter(/databases/$(database)/documents/potluckMeta/menuCaps).data.updatedAt == request.time;
+
+      // --- Subcollection: /contributions/{contributionId}/private/{contactDocId} ---
+      match /private/{contactDocId} {
+        allow list: if false;
+
+        allow get: if isValidId(contributionId)
+          && contactDocId == 'contact'
+          && exists(/databases/$(database)/documents/contributions/$(contributionId));
+
+        allow create: if isValidId(contributionId)
+          && contactDocId == 'contact'
+          && isValidContact(incoming())
+          && !isBlockedMemberHash(incoming().phoneHash)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/contributions/$(contributionId))
+          && getAfter(/databases/$(database)/documents/contributions/$(contributionId)).data.authorUid == incoming().authorUid;
+
+        allow update: if isValidId(contributionId)
+          && contactDocId == 'contact'
+          && isValidContact(incoming())
+          && !isBlockedMemberHash(incoming().phoneHash)
+          && exists(/databases/$(database)/documents/contributions/$(contributionId))
+          && get(/databases/$(database)/documents/contributions/$(contributionId)).data.authorUid == existing().authorUid
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['phoneHash', 'whatsappNumber', 'updatedAt']);
+
+        allow delete: if isAdminBatchVerified()
+          && isValidId(contributionId)
+          && contactDocId == 'contact';
+      }
+    }
+
+    // --- Collection: /potluckMeta/{metaId} (Atomic Rice & Soup Variety Caps) ---
+    match /potluckMeta/{metaId} {
+      allow get: if isValidId(metaId) && metaId == 'menuCaps' && resource.data.visibility == 'public';
+      allow list: if resource.data.visibility == 'public';
+
+      allow create: if isValidId(metaId)
+        && metaId == 'menuCaps'
+        && isValidMenuCaps(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().seeded == false;
+
+      allow update: if isValidId(metaId)
+        && metaId == 'menuCaps'
+        && isValidMenuCaps(incoming())
+        && incoming().visibility == existing().visibility
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['riceVarieties', 'soupVarieties', 'seeded', 'updatedAt'])
+        && (incoming().seeded == existing().seeded || isAdminBatchVerified());
+
+      allow delete: if false;
+    }
+
+    // --- Collection: /rsvps/{rsvpId} (Public Attendance RSVP List, zero PII) ---
+    match /rsvps/{rsvpId} {
+      allow get: if isValidId(rsvpId) && resource.data.visibility == 'public';
+      allow list: if resource.data.visibility == 'public';
+
+      allow create: if isValidId(rsvpId)
+        && isValidRsvp(incoming())
+        && incoming().visibility == 'public'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/rsvps/$(rsvpId)/private/contact)
+        && isValidPhoneHash(getAfter(/databases/$(database)/documents/rsvps/$(rsvpId)/private/contact).data.phoneHash)
+        && !isBlockedMemberHash(getAfter(/databases/$(database)/documents/rsvps/$(rsvpId)/private/contact).data.phoneHash);
+
+      allow update: if isValidId(rsvpId)
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdminBatchVerified()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['visibility', 'updatedAt'])
+            && incoming().visibility in ['public', 'blocked']
+          ) || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['visibility', 'updatedAt'])
+            && incoming().visibility == 'removed'
+          ) || (
+            isValidRsvp(incoming())
+            && incoming().visibility == existing().visibility
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName',
+              'school',
+              'graduationClass',
+              'attendingStatus',
+              'notes',
+              'updatedAt'
+            ])
+            && (
+              !existsAfter(/databases/$(database)/documents/rsvps/$(rsvpId)/private/contact)
+              || !isBlockedMemberHash(getAfter(/databases/$(database)/documents/rsvps/$(rsvpId)/private/contact).data.phoneHash)
+            )
+          )
+        );
+
+      allow delete: if isAdminBatchVerified() && isValidId(rsvpId);
+
+      // --- Subcollection: /rsvps/{rsvpId}/private/{contactDocId} ---
+      match /private/{contactDocId} {
+        allow list: if false;
+
+        allow get: if isValidId(rsvpId)
+          && contactDocId == 'contact'
+          && exists(/databases/$(database)/documents/rsvps/$(rsvpId));
+
+        allow create: if isValidId(rsvpId)
+          && contactDocId == 'contact'
+          && isValidContact(incoming())
+          && !isBlockedMemberHash(incoming().phoneHash)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/rsvps/$(rsvpId))
+          && getAfter(/databases/$(database)/documents/rsvps/$(rsvpId)).data.authorUid == incoming().authorUid;
+
+        allow update: if isValidId(rsvpId)
+          && contactDocId == 'contact'
+          && isValidContact(incoming())
+          && !isBlockedMemberHash(incoming().phoneHash)
+          && exists(/databases/$(database)/documents/rsvps/$(rsvpId))
+          && get(/databases/$(database)/documents/rsvps/$(rsvpId)).data.authorUid == existing().authorUid
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['phoneHash', 'whatsappNumber', 'updatedAt']);
+
+        allow delete: if isAdminBatchVerified()
+          && isValidId(rsvpId)
+          && contactDocId == 'contact';
+      }
+    }
+
+    // --- Collection: /members/{phoneHash} (Admin Optional Reference Members DB) ---
+    match /members/{phoneHash} {
+      allow get: if isValidPhoneHash(phoneHash);
+      allow list: if resource.data.addedByUid is string;
+
+      allow create: if isAdminBatchVerified()
+        && isValidPhoneHash(phoneHash)
+        && isValidMember(incoming())
+        && incoming().phoneHash == phoneHash
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdminBatchVerified()
+        && isValidPhoneHash(phoneHash)
+        && isValidMember(incoming())
+        && incoming().phoneHash == existing().phoneHash
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdminBatchVerified() && isValidPhoneHash(phoneHash);
+    }
+
+    // --- Collection: /memberRegistry/{phoneHash} (Zero-PII Optional Reference Lookup) ---
+    match /memberRegistry/{phoneHash} {
+      allow get: if isValidPhoneHash(phoneHash);
+      allow list: if false;
+
+      allow create, update: if isAdminBatchVerified()
+        && isValidPhoneHash(phoneHash)
+        && isValidMemberRegistry(incoming())
+        && incoming().phoneHash == phoneHash
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdminBatchVerified() && isValidPhoneHash(phoneHash);
+    }
+
+    // --- Collection: /blockedNumbers/{phoneHash} (Admin Blocked Phone Numbers) ---
+    match /blockedNumbers/{phoneHash} {
+      allow get: if isValidPhoneHash(phoneHash);
+      allow list: if resource.data.blockedByUid is string;
+
+      allow create: if isAdminBatchVerified()
+        && isValidPhoneHash(phoneHash)
+        && isValidBlockedNumber(incoming())
+        && incoming().phoneHash == phoneHash
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdminBatchVerified()
+        && isValidPhoneHash(phoneHash)
+        && isValidBlockedNumber(incoming())
+        && incoming().phoneHash == existing().phoneHash
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdminBatchVerified() && isValidPhoneHash(phoneHash);
+    }
+
+    // --- Collection: /blockedRegistry/{phoneHash} (Zero-PII Single-Key Block Check) ---
+    match /blockedRegistry/{phoneHash} {
+      allow get: if isValidPhoneHash(phoneHash);
+      allow list: if false;
+
+      allow create, update: if isAdminBatchVerified()
+        && isValidPhoneHash(phoneHash)
+        && isValidBlockedRegistry(incoming())
+        && incoming().phoneHash == phoneHash
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdminBatchVerified() && isValidPhoneHash(phoneHash);
+    }
+  }
+}
